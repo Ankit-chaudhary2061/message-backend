@@ -1,0 +1,206 @@
+import { Request, Response } from "express";
+import Status from "../../model/status";
+
+
+class StatusController {
+  static createStatus = async (req: Request, res: Response) => {
+    try {
+      const { content, contentType } = req.body;
+      const userId = req.user?._id;
+      const file = req.file;
+
+      if (!userId) {
+        return res.status(401).json({
+          success: false,
+          error: "Authentication required",
+        });
+      }
+
+      let mediaUrl = null;
+      let finalContentType = contentType || "text";
+
+      if (file) {
+        mediaUrl = file.path;
+
+        if (file.mimetype.startsWith("image/")) {
+          finalContentType = "image";
+        } else if (file.mimetype.startsWith("video/")) {
+          finalContentType = "video";
+        } else {
+          return res.status(400).json({
+            error: "Unsupported file type",
+          });
+        }
+      } else if (contentType === "text") {
+        finalContentType = "text";
+      } else {
+        return res.status(400).json({
+          error: "Content is required for text status",
+        });
+      }
+
+      const expireAt = new Date(
+        Date.now() + 24 * 60 * 60 * 1000
+      );
+
+      const status = await Status.create({
+        user: userId,
+        content: mediaUrl || content,
+        contentType: finalContentType,
+        expireAt,
+      });
+
+      const populatedStatus = await Status.findById(status._id).populate("user", "username profileImage").populate("viewers", "username profileImage");
+      res.status(201).json({
+        success: true,
+        message: "Status created successfully",
+        status: populatedStatus,
+      });
+    } catch (error) {
+      console.error(error);
+
+      res.status(500).json({
+        success: false,
+        error: "Failed to create status",
+      });
+    }
+  };
+
+
+
+  static async getStatuses(req: Request, res: Response) {
+    try {
+      const userId = req.user?._id;
+      if (!userId) {
+        return res.status(401).json({
+          success: false,
+          error: "Authentication required",
+        });
+      }
+
+      const statuses = await Status.find({
+        expireAt: { $gt: new Date() },
+        viewers: { $ne: userId },
+      })
+        .populate("user", "username profileImage")
+        .populate("viewers", "username profileImage")
+        .sort({ createdAt: -1 });
+
+      res.status(200).json({
+        success: true,
+        statuses,
+      });
+    } catch (error) {
+      console.error(error);
+      res.status(500).json({
+        success: false,
+        error: "Failed to fetch statuses",
+      });
+    }   
+}
+
+
+static async deleteStatus(req: Request, res: Response) {
+  try {
+    const userId = req.user?._id;
+    if (!userId) {
+      return res.status(401).json({
+        success: false,
+        error: "Authentication required",
+      });
+    }
+
+    const statusId = req.params.id;
+
+    const status = await Status.findById(statusId);
+
+    if (!status) {
+      return res.status(404).json({
+        success: false,
+        error: "Status not found",
+      });
+    }
+
+    const userIdString = userId.toString();
+    const statusOwnerId = status.user?.toString();
+
+    if (statusOwnerId !== userIdString) {
+      return res.status(403).json({
+        success: false,
+        error: "You are not the owner of this status",
+      });
+    }
+
+    await Status.findByIdAndDelete(statusId);
+
+    res.status(200).json({
+      success: true,
+      message: "Status deleted successfully",
+    });
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({
+      success: false,
+      error: "Failed to delete status",
+    });
+  }
+}
+
+
+static async viewStatus(req: Request, res: Response) {
+  try {
+    const userId = req.user?._id;
+
+    if (!userId) {
+      return res.status(401).json({
+        success: false,
+        error: "Authentication required",
+      });
+    }
+
+    const statusId = req.params.id;
+
+    const status = await Status.findById(statusId);
+
+    if (!status) {
+      return res.status(404).json({
+        success: false,
+        error: "Status not found",
+      });
+    }
+
+    const userIdString = userId.toString();
+    const statusOwnerId = status.user?.toString();
+
+    // Don't add owner as a viewer
+    if (statusOwnerId !== userIdString) {
+      const alreadyViewed = status.viewers.some(
+        (viewerId) => viewerId.toString() === userIdString
+      );
+
+      if (!alreadyViewed) {
+        status.viewers.push(userId);
+        await status.save();
+      }
+    }
+
+    const updatedStatus = await Status.findById(status._id)
+      .populate("user", "username profileImage")
+      .populate("viewers", "username profileImage");
+
+    return res.status(200).json({
+      success: true,
+      status: updatedStatus,
+    });
+  } catch (error) {
+    console.error(error);
+
+    return res.status(500).json({
+      success: false,
+      error: "Failed to view status",
+    });
+  }
+}
+}
+
+export default StatusController;

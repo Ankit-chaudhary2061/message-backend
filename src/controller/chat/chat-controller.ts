@@ -1,0 +1,355 @@
+
+import { Request, Response } from 'express';
+import mongoose from 'mongoose';
+import Conversation from '../../model/conversation-model';
+import Message from '../../model/message-model';
+import { UpdateConfigurationRequest } from 'twilio/lib/rest/conversations/v2/configuration';
+
+
+
+class ChatController {
+
+static async sendMessage(req: Request, res: Response) {
+    try{
+        const {senderId, receiverId, messageStatus, content} = req.body;
+        if (!senderId || !receiverId) {
+  return res.status(400).json({
+    success: false,
+    message: "senderId and receiverId are required",
+  });
+}
+        const file = req.file;
+        if (!content && !file) {
+  return res.status(400).json({
+    success: false,
+    message: "Message content or file is required",
+  });
+}
+const participantsKey = [senderId, receiverId]
+  .sort()
+  .join("-");
+    let conversation = await Conversation.findOne({
+  participantsKey,
+});
+        console.log("Received message data:", {senderId, receiverId, messageStatus, content, file});
+        // Here you would typically save the message to the database and handle file storage if necessary
+
+if (!conversation) {
+  conversation = new Conversation({
+    participants: [senderId, receiverId],
+    participantsKey,
+  });
+
+  await conversation.save();
+}
+       let contentType: "text" | "image" | "video" = "text";
+    let fileUrl = "";
+
+    if (file) {
+      fileUrl = file.path;
+
+      if (file.mimetype.startsWith("image/")) {
+        contentType = "image";
+      } else if (file.mimetype.startsWith("video/")) {
+        contentType = "video";
+      }else {
+        return res.status(400).json({
+          success: false,
+          message: "Unsupported file type",
+        });
+      }
+    }else if (content?.trim()) {
+        contentType = "text";
+      }else{
+        return res.status(400).json({
+          success: false,
+          message: "Message content cannot be empty",
+        }); 
+      } 
+
+
+    const newMessage = await Message.create({
+  conversationId: conversation._id,
+  sender: senderId,
+  receiver: receiverId,
+  content: content || "",
+  imageOrVideoUrl: fileUrl,
+  contentType,
+  messageStatus: "sent",
+});
+
+conversation.lastMessage = newMessage._id;
+conversation.lastMessageTime = new Date();
+conversation.unReadCounts += 1;
+
+await conversation.save();
+const populatedMessage = await Message.findById(newMessage._id).populate("sender", "username profileImage")
+.populate("receiver", "username profileImage");
+
+    res.status(201).json({
+      success: true,
+      message: "Message sent successfully",
+      data: populatedMessage,
+    });
+
+       
+
+
+
+    }catch(error){
+        console.error("Error sending message:", error);
+        res.status(500).json({ message: "Internal server error" });
+}
+
+
+}
+
+static async getConversation(req: Request, res: Response) {
+  try {
+    const userId = req.user?._id;
+
+    if (!userId) {
+      return res.status(401).json({
+        success: false,
+        message: "Unauthorized",
+      });
+    }
+
+    const conversations = await Conversation.find({
+      participants: userId,
+    })
+      .populate(
+        "participants",
+        "username profileImage isOnline lastSeen"
+      )
+      .populate({
+        path: "lastMessage",
+        populate: [
+          { 
+            path: "sender",
+            select: "username profileImage",
+          },
+          {
+            path: "receiver",
+            select: "username profileImage",
+          },
+        ],
+      })
+      .sort({ updatedAt: -1 });
+
+    return res.status(200).json({
+      success: true,
+      message: "Conversations fetched successfully",
+      data: conversations,
+    });
+  } catch (error) {
+    console.error("Error fetching conversations:", error);
+
+    return res.status(500).json({
+      success: false,
+      message: "Internal server error",
+    });
+  }
+}
+
+
+static async getMessages(req: Request, res: Response) {
+  try {
+    const userId = req.user?._id;
+    const conversationId = req.params.conversationId;
+    if (!userId) {
+      return res.status(401).json({
+        success: false,
+        message: "Unauthorized",
+      });
+    }
+  
+    const conversation = await Conversation.findById(conversationId);
+    if (!conversation) {
+      return res.status(404).json({
+        success: false,
+        message: "Conversation not found",
+      });
+    }
+    if (!conversation.participants.includes(userId)) {
+      return res.status(403).json({
+        success: false,
+        message: "Forbidden",
+      });
+    }
+    const messages = await Message.find({
+      conversationId,
+    })
+      .populate("sender", "username profileImage")
+      .populate("receiver", "username profileImage")
+      .sort({ createdAt: 1 });
+
+      await Message.updateMany({ conversationId, receiver: userId ,messageStatus: {$ne:["sent", "delivered"]}},{$set: { messageStatus: "read" }});
+      conversation.unReadCounts = 0;
+      await conversation.save();
+    
+    return res.status(200).json({
+      success: true,
+      message: "Messages fetched successfully",
+      data: messages,
+    });
+  } catch (error) {
+    console.error("Error fetching messages:", error);
+    return res.status(500).json({
+      success: false,
+      message: "Internal server error",
+    });
+  }
+}
+
+static async markasRead(req: Request, res: Response) {
+  try {
+    const userId = req.user?._id;
+  const messageId = req.body.messageId;
+
+    if (!userId) {
+      return res.status(401).json({
+        success: false,
+        message: "Unauthorized",
+      });
+    }
+    let message = await Message.find({_id:{ $in: messageId },receiver: userId, $set: { messageStatus: "read" }});
+    if (!message) {
+      return res.status(404).json({
+        success: false,
+        message: "Message not found",
+      });
+    }
+    await Message.updateMany({_id:{ $in: messageId },receiver: userId },{$set: { messageStatus: "read" }});
+    return res.status(200).json({
+      success: true,
+      message: "Messages marked as read successfully",
+    });
+  } catch (error) {
+    console.error("Error marking messages as read:", error);
+    return res.status(500).json({
+      success: false,
+      message: "Internal server error",
+    });
+  }
+}
+
+static async deleteMessage(req: Request, res: Response) {
+  try {
+    const userId = req.user?._id;
+    const messageId = req.params.messageId;   
+    if (!userId) {
+      return res.status(401).json({
+        success: false,
+        message: "Unauthorized",
+      });
+    }
+    const message = await Message.findById(messageId);
+    if (!message) {
+      return res.status(404).json({
+        success: false,
+        message: "Message not found",
+      });
+    }
+    if (message.sender.toString() !== userId.toString()) {
+      return res.status(403).json({
+        success: false,
+        message: "Forbidden",
+      });
+    }
+    await Message.findByIdAndDelete(messageId);
+    return res.status(200).json({
+      success: true,
+      message: "Message deleted successfully",
+    });
+  } catch (error) {
+    console.error("Error deleting message:", error);
+    return res.status(500).json({
+      success: false,
+      message: "Internal server error",
+    });
+  }
+}
+static async editMessage(req: Request, res: Response) {
+  try {
+    const userId = req.user?._id; 
+    const messageId = req.params.messageId;
+    const { content } = req.body;
+    if (!userId) {
+      return res.status(401).json({
+        success: false,
+        message: "Unauthorized",
+      });
+    } 
+    const message = await Message.findById(messageId);
+    if (!message) {
+      return res.status(404).json({
+        success: false,
+        message: "Message not found",
+      });
+    }
+    if (message.sender.toString() !== userId.toString()) {
+      return res.status(403).json({
+        success: false,
+        message: "Forbidden",
+      });
+    }
+    message.content = content;
+    message.isEdited = true;
+    await message.save();
+    return res.status(200).json({
+      success: true,
+      message: "Message edited successfully",
+      data: message,
+    });
+  } catch (error) {
+    console.error("Error editing message:", error);
+    return res.status(500).json({
+      success: false,
+      message: "Internal server error",
+    });
+  } 
+}
+
+static async deleteConversation(req: Request, res: Response) {
+  try {
+    const userId = req.user?._id; 
+    const conversationId = req.params.conversationId;
+    if (!userId) {
+      return res.status(401).json({
+        success: false,
+        message: "Unauthorized",
+      });
+    
+    }
+    const conversation = await Conversation.findById(conversationId);
+    if (!conversation) {
+      return res.status(404).json({
+        success: false,
+        message: "Conversation not found",
+      });
+    }
+    if (!conversation.participants.includes(userId)) {
+      return res.status(403).json({
+        success: false,
+        message: "Forbidden",
+      });
+    }
+    await Message.deleteMany({ conversationId });
+    await Conversation.findByIdAndDelete(conversationId);
+    return res.status(200).json({
+      success: true,
+      message: "Conversation deleted successfully",
+    });
+  } catch (error) {
+    console.error("Error deleting conversation:", error);
+    return res.status(500).json({
+      success: false,
+      message: "Internal server error",
+    });
+  }
+}
+
+
+}
+export default ChatController;
