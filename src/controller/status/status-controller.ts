@@ -56,6 +56,20 @@ class StatusController {
         message: "Status created successfully",
         status: populatedStatus,
       });
+      // if(req.io && req.socketUserMap){
+      //   for(const [connectedUserId, socketId] of req.socketUserMap){
+      //     if(connectedUserId === userId.toString()){
+      //       req.io.to(socketId).emit("newStatus", populatedStatus);
+      //     }
+      //   }
+      // }
+      if (req.io && req.socketUserMap) {
+  const socketId = req.socketUserMap.get(userId.toString());
+
+  if (socketId) {
+    req.io.to(socketId).emit("newStatus", populatedStatus);
+  }
+}
     } catch (error) {
       console.error(error);
 
@@ -131,7 +145,33 @@ static async deleteStatus(req: Request, res: Response) {
       });
     }
 
+    // await Status.findByIdAndDelete(statusId);
+    // if (req.io && req.socketUserMap) {
+    //   for (const [connectedUserId, socketId] of req.socketUserMap) {
+    //     if (connectedUserId === userId.toString()) {
+    //       req.io.to(socketId).emit("statusDeleted", { statusId });
+    //     }
+    //   }
+    // }
     await Status.findByIdAndDelete(statusId);
+
+if (req.io && req.socketUserMap) {
+  const statusOwnerSocketId = req.socketUserMap.get(
+    userId.toString()
+  );
+
+  if (statusOwnerSocketId) {
+    req.io.to(statusOwnerSocketId).emit(
+      "statusDeleted",
+      { statusId }
+    );
+  }
+}
+
+res.status(200).json({
+  success: true,
+  message: "Status deleted successfully",
+});
 
     res.status(200).json({
       success: true,
@@ -187,6 +227,19 @@ static async viewStatus(req: Request, res: Response) {
     const updatedStatus = await Status.findById(status._id)
       .populate("user", "username profileImage")
       .populate("viewers", "username profileImage");
+      if(req.io && req.socketUserMap){
+        const  statusOwnerSocketId = req.socketUserMap.get(status.user?.toString() || "");
+        if(statusOwnerSocketId){
+       const veiwData = {
+        statusId: status._id,
+        viewerId: userId,
+        totalViewers: updatedStatus?.viewers.length || 0,
+        viewers: updatedStatus?.viewers || [],
+       } 
+        req.io.to(statusOwnerSocketId).emit("statusViewed", veiwData);
+        }
+      }
+    
 
     return res.status(200).json({
       success: true,

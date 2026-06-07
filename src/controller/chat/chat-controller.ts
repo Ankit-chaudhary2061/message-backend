@@ -10,14 +10,14 @@ import { UpdateConfigurationRequest } from 'twilio/lib/rest/conversations/v2/con
 class ChatController {
 
 static async sendMessage(req: Request, res: Response) {
-    try{
-        const {senderId, receiverId, messageStatus, content} = req.body;
+    try {
+        const { senderId, receiverId, content } = req.body;
         if (!senderId || !receiverId) {
-  return res.status(400).json({
-    success: false,
-    message: "senderId and receiverId are required",
-  });
-}
+          return res.status(400).json({
+            success: false,
+            message: "senderId and receiverId are required",
+          });
+        }
         const file = req.file;
         if (!content && !file) {
   return res.status(400).json({
@@ -31,7 +31,7 @@ const participantsKey = [senderId, receiverId]
     let conversation = await Conversation.findOne({
   participantsKey,
 });
-        console.log("Received message data:", {senderId, receiverId, messageStatus, content, file});
+        console.log("Received message data:", { senderId, receiverId, content, file });
         // Here you would typically save the message to the database and handle file storage if necessary
 
 if (!conversation) {
@@ -86,7 +86,21 @@ await conversation.save();
 const populatedMessage = await Message.findById(newMessage._id).populate("sender", "username profileImage")
 .populate("receiver", "username profileImage");
 
-    res.status(201).json({
+if (req.io && req.socketUserMap) {
+  const receiverSocketId = req.socketUserMap.get(receiverId.toString());
+  if (receiverSocketId) {
+    const messagePayload = populatedMessage?.toObject?.() || populatedMessage;
+    req.io.to(receiverSocketId).emit("receive_message", {
+      ...messagePayload,
+      messageStatus: "delivered",
+    });
+    await Message.findByIdAndUpdate(newMessage._id, {
+      messageStatus: "delivered",
+    });
+  }
+}
+
+    return res.status(201).json({
       success: true,
       message: "Message sent successfully",
       data: populatedMessage,
@@ -96,13 +110,14 @@ const populatedMessage = await Message.findById(newMessage._id).populate("sender
 
 
 
-    }catch(error){
+    }catch(error :any){
         console.error("Error sending message:", error);
         res.status(500).json({ message: "Internal server error" });
 }
+    }
 
 
-}
+
 
 static async getConversation(req: Request, res: Response) {
   try {
@@ -213,14 +228,29 @@ static async markasRead(req: Request, res: Response) {
         message: "Unauthorized",
       });
     }
-    let message = await Message.find({_id:{ $in: messageId },receiver: userId, $set: { messageStatus: "read" }});
-    if (!message) {
+    let messages = await Message.find({_id:{ $in: messageId },receiver: userId, $set: { messageStatus: "read" }});
+    if (!messages.length) {
       return res.status(404).json({
         success: false,
         message: "Message not found",
       });
     }
     await Message.updateMany({_id:{ $in: messageId },receiver: userId },{$set: { messageStatus: "read" }});
+    if (req.io && req.socketUserMap) {
+      for(const message of messages){
+        const senderSocketId = req.socketUserMap.get(message.sender.toString());
+        if (senderSocketId) {
+          const updatedMessage ={
+            messageId: message._id,
+            messageStatus: "read",
+          }
+          req.io.to(senderSocketId).emit("message_read_receipt", updatedMessage);
+          await message.save();
+        }
+
+      }
+    }
+
     return res.status(200).json({
       success: true,
       message: "Messages marked as read successfully",
@@ -258,6 +288,12 @@ static async deleteMessage(req: Request, res: Response) {
       });
     }
     await Message.findByIdAndDelete(messageId);
+    if(req.io && req.socketUserMap){
+      const receiverSocketId = req.socketUserMap.get(message.receiver.toString());
+      if (receiverSocketId) {
+        req.io.to(receiverSocketId).emit("messageDeleted", { messageId });
+      }
+    }
     return res.status(200).json({
       success: true,
       message: "Message deleted successfully",
