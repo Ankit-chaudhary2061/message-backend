@@ -4,9 +4,9 @@ const userSchema = new mongoose.Schema(
   {
     phoneNumber: {
       type: String,
-      default: null,
       unique: true,
       sparse: true,
+      default: null,
     },
 
     phoneSuffix: {
@@ -14,22 +14,11 @@ const userSchema = new mongoose.Schema(
       default: null,
     },
 
-    username: {
-      type: String,
-      default: null,
-      trim: true,
-    },
-
-    password: {
-      type: String,
-      default: null,
-    },
-
     email: {
       type: String,
-      default: null,
       unique: true,
       sparse: true,
+      default: null,
       validate: {
         validator: function (v: string) {
           if (!v) return true;
@@ -39,31 +28,20 @@ const userSchema = new mongoose.Schema(
       },
     },
 
-    emailOtp: {
+    username: {
       type: String,
       default: null,
-    },
-
-    emailOtpExpires: {
-      type: Date,
-      default: null,
+      trim: true,
     },
 
     profileImage: {
-      url: {
-        type: String,
-        default: null,
-      },
-      public_id: {
-        type: String,
-        default: null,
-      },
-    //   resource_type: { // type: String, // enum: ["image", "video"], // default: "image", // },
+      url: { type: String, default: null },
+      public_id: { type: String, default: null },
     },
 
     about: {
       type: String,
-      default: null,
+      default: "",
     },
 
     lastSeen: {
@@ -76,12 +54,54 @@ const userSchema = new mongoose.Schema(
       default: false,
     },
 
+    // =========================
+    // AUTH STATUS
+    // =========================
     isVerified: {
       type: Boolean,
       default: false,
     },
 
+    isAuthenticated: {
+      type: Boolean,
+      default: false,
+    },
+
     agreed: {
+      type: Boolean,
+      default: false,
+    },
+
+    // =========================
+    // OTP FIELDS (EMAIL)
+    // =========================
+    emailOtp: {
+      type: String,
+      default: null,
+    },
+
+    emailOtpExpires: {
+      type: Date,
+      default: null,
+    },
+
+    // =========================
+    // OTP FIELDS (PHONE - TWILIO)
+    // =========================
+    phoneOtp: {
+      type: String,
+      default: null,
+    },
+
+    phoneOtpExpires: {
+      type: Date,
+      default: null,
+    },
+
+    // =========================
+    // 🔥 IMPORTANT FOR WHATSAPP FLOW
+    // =========================
+    isProfileComplete: {
       type: Boolean,
       default: false,
     },
@@ -92,5 +112,4 @@ const userSchema = new mongoose.Schema(
 );
 
 const User = mongoose.model("User", userSchema);
-
 export default User;

@@ -7,7 +7,7 @@ import { sign } from 'crypto';
 import jwt from 'jsonwebtoken';
 import bcrypt from 'bcrypt';
 import { signAccessToken } from '../../utills/token-utills';
-import { createOtp } from '../../utills/otp-utills';
+import { createOtp, resend_otp } from '../../utills/otp-utills';
 import { IJwtPayload } from '../../types/express';
 import Conversation from '../../model/conversation-model';
 interface IExpressFiles {
@@ -16,94 +16,123 @@ interface IExpressFiles {
 
 
 class AuthController {
-    static async sendOTP(req:Request,res:Response){
-        try {
-            const {phoneNumber, phoneSuffix, email} = req.body;    
-          
-            let user;
-            
-            // Handle Email OTP
-            if(email){
-                user = await User.findOne({email});
-                if(!user){
-                    user = new User({email});
-                }
-                if (!user) {
-  user = new User({
-    email: email || null,
-    phoneNumber: phoneNumber || null,
-    phoneSuffix: phoneSuffix || null,
+   static async sendOTP(req: Request, res: Response) {
+    try {
+      const { phoneNumber, phoneSuffix, email } = req.body;
 
-    username: null,
-    password: null,
+      let user;
 
-    emailOtp: null,
-    emailOtpExpires: null,
+      /* ---------------- EMAIL OTP ---------------- */
+      if (email) {
+        user = await User.findOne({ email });
 
-    profileImage: {
-      url: null,
-      public_id: null,
-    },
+        if (!user) {
+          user = new User({
+            email,
+            phoneNumber: null,
+            phoneSuffix: null,
 
-    about: null,
-    lastSeen: null,
+            username: null,
 
-    isOnline: false,
-    isVerified: false,
-    agreed: false,
-  });
-}
-                const otp = createOtp();
+            emailOtp: null,
+            emailOtpExpires: null,
 
-const hashedOtp = await bcrypt.hash(otp, 10);
+            profileImage: {
+              url: null,
+              public_id: null,
+            },
 
-const expiryTime = new Date(
-  Date.now() + 5 * 60 * 1000
-);
+            about: null,
+            lastSeen: null,
 
-user.emailOtp = hashedOtp;
-user.emailOtpExpires = expiryTime;
-
-await user.save();
-                
-               
-                const htmlContent = otpVerificationHtml(email, otp);
-                await sendMail({
-                    to: email,
-                    subject: 'Your OTP for Account Verification',
-                    html: htmlContent
-                });
-                
-                return res.status(200).json({
-                    status: 'success',
-                    message: 'OTP sent to email'
-                });
-            }
-            
-            // Handle Phone OTP
-            if(!phoneNumber || !phoneSuffix){
-                return res.status(400).json({message: 'Phone number and suffix are required'});
-            }
-            
-            const fullPhoneNumber = `${phoneSuffix}${phoneNumber}`;
-            user = await User.findOne({phoneNumber});
-            if(!user){
-                user = new User({phoneNumber, phoneSuffix});
-            }
-            
-            // Send OTP via Twilio
-            await sendOtp(fullPhoneNumber);
-            await user.save();
-            
-            return res.status(200).json({
-                status: 'success',
-                message: 'OTP sent to phone'
-            });
-        } catch (error) {
-            console.error('Error sending OTP:', error);
-            res.status(500).json({message: 'Error sending OTP', error});
+            isOnline: false,
+            isVerified: false,
+            agreed: false,
+          });
         }
+
+        const otp = createOtp();
+
+        const hashedOtp = await bcrypt.hash(otp, 10);
+
+        const expiryTime = new Date(
+          Date.now() + 5 * 60 * 1000 // 5 minutes
+        );
+
+        user.emailOtp = hashedOtp;
+        user.emailOtpExpires = expiryTime;
+
+        await user.save();
+
+        const htmlContent = otpVerificationHtml(email, otp);
+
+        await sendMail({
+          to: email,
+          subject: "Your OTP for Account Verification",
+          html: htmlContent,
+        });
+
+        return res.status(200).json({
+          status: "success",
+          message: "OTP sent to email",
+        });
+      }
+
+      /* ---------------- PHONE OTP ---------------- */
+      if (!phoneNumber || !phoneSuffix) {
+        return res.status(400).json({
+          status: "error",
+          message: "Phone number and suffix are required",
+        });
+      }
+
+      const fullPhoneNumber = `${phoneSuffix}${phoneNumber}`;
+console.log("Sending OTP To:", fullPhoneNumber);
+      user = await User.findOne({ phoneNumber });
+
+      if (!user) {
+        user = new User({
+          phoneNumber,
+          phoneSuffix,
+
+          username: null,
+
+          profileImage: {
+            url: null,
+            public_id: null,
+          },
+
+          about: null,
+          lastSeen: null,
+
+          isOnline: false,
+          isVerified: false,
+          agreed: false,
+        });
+      }
+
+      await sendOtp(fullPhoneNumber);
+
+      await user.save();
+
+      return res.status(200).json({
+        status: "success",
+        message: "OTP sent to phone",
+      });
+    } catch (error: any) {
+      console.error("========== SEND OTP ERROR ==========");
+      console.error("Message:", error?.message);
+      console.error("Stack:", error?.stack);
+      console.error("Full Error:", error);
+      console.error("===================================");
+
+      return res.status(500).json({
+        status: "error",
+        message: error?.message || "Failed to send OTP",
+      });
     }
+  }
+
 
 static async verifyOTP(req: Request, res: Response) {
     try {
@@ -165,43 +194,58 @@ static async verifyOTP(req: Request, res: Response) {
             await user.save();
         }
 
-        // PHONE OTP VERIFY
-        else if (phoneNumber && otp) {
+     
+// PHONE OTP VERIFY
+else if (phoneNumber && otp) {
 
-            if (!phoneSuffix) {
-                return res.status(400).json({
-                    message: "Phone suffix is required"
-                });
-            }
+    if (!phoneSuffix) {
+        return res.status(400).json({
+            message: "Phone suffix is required"
+        });
+    }
 
-            const fullPhoneNumber =
-                `${phoneSuffix}${phoneNumber}`;
+    const fullPhoneNumber = `${phoneSuffix}${phoneNumber}`;
 
-            user = await User.findOne({
-                phoneNumber
-            });
+    console.log("=================================");
+    console.log("Phone Number:", phoneNumber);
+    console.log("Phone Suffix:", phoneSuffix);
+    console.log("Full Phone Number:", fullPhoneNumber);
+    console.log("Entered OTP:", otp);
+    console.log("=================================");
 
-            if (!user) {
-                return res.status(404).json({
-                    message: "User not found"
-                });
-            }
+    user = await User.findOne({
+        phoneNumber
+    });
 
-            const verification = await verifyOtp(
-                fullPhoneNumber,
-                otp
-            );
+    if (!user) {
+        return res.status(404).json({
+            message: "User not found"
+        });
+    }
 
-            if (verification.status !== "approved") {
-                return res.status(400).json({
-                    message: "Invalid OTP"
-                });
-            }
+    const verification = await verifyOtp(
+        fullPhoneNumber,
+        otp
+    );
 
-            user.isVerified = true;
+    console.log("=================================");
+    console.log("Twilio Verification Response:");
+    console.log(JSON.stringify(verification, null, 2));
+    console.log("Verification Status:", verification.status);
+    console.log("=================================");
 
-            await user.save();
-        }
+    if (verification.status !== "approved") {
+        return res.status(400).json({
+            success: false,
+            message: "Invalid OTP",
+            twilioStatus: verification.status
+        });
+    }
+
+    user.isVerified = true;
+
+    await user.save();
+}
 
         else {
             return res.status(400).json({
@@ -210,21 +254,38 @@ static async verifyOTP(req: Request, res: Response) {
         }
 
         // ONE TOKEN FOR BOTH
-        const token = signAccessToken({
-            _id: user._id
-        });
+       const isProfileComplete =
+      !!user.username &&
+      !!user.profileImage &&
+      user.isProfileComplete === true;
 
-        res.cookie("token", token, {
-  httpOnly: true,
-  secure: true, // HTTPS only
-  sameSite: "none", // required for cross-site frontend/backend
-  maxAge: 365 * 24 * 60 * 60 * 1000
-}).status(200).json({
-            status: "success",
-            message: "Verification successful",
-            token,
-            user
-        });
+    const isNewUser = !user.isProfileComplete;
+
+    // ==============================
+    // CREATE TOKEN
+    // ==============================
+    const token = signAccessToken({
+      _id: user._id,
+    });
+
+    res.cookie("token", token, {
+      httpOnly: true,
+      secure: true, // HTTPS in production
+      sameSite: "none",
+      maxAge: 365 * 24 * 60 * 60 * 1000,
+    });
+
+    // ==============================
+    // RESPONSE (WHATSAPP STYLE)
+    // ==============================
+    return res.status(200).json({
+      status: "success",
+      message: "Verification successful",
+      user,
+      isNewUser,
+      isProfileComplete,
+      redirect: isNewUser ? "/update-profile" : "/home",
+    });
 
     } catch (error) {
 
@@ -236,12 +297,120 @@ static async verifyOTP(req: Request, res: Response) {
         });
     }
 }
+// static async updateProfile(req: Request, res: Response) {
+//   try {
+//     const userId = req.user?._id;
+
+//     const {
+//       about,
+//       username,
+//       agreed,
+//       avatar,
+//     } = req.body;
+
+//     const files = req.files as IExpressFiles;
+
+//     if (!userId) {
+//       return res.status(401).json({
+//         message: "Unauthorized",
+//       });
+//     }
+
+//     const user = await User.findById(userId);
+
+//     if (!user) {
+//       return res.status(404).json({
+//         message: "User not found",
+//       });
+//     }
+
+//     // Update basic fields
+//     if (about !== undefined) {
+//       user.about = about;
+//     }
+
+//     if (username !== undefined) {
+//       user.username = username.trim();
+//     }
+
+//     if (agreed !== undefined) {
+//       user.agreed =
+//         agreed === true ||
+//         agreed === "true";
+//     }
+
+//     const getRandomAvatar = (seed: string) =>
+//       `https://api.dicebear.com/9.x/initials/svg?seed=${encodeURIComponent(
+//         seed
+//       )}`;
+
+//     const profileImage =
+//       files?.profileImage?.[0];
+
+//     // CASE 1: User uploads image
+//     if (profileImage) {
+//       user.profileImage = {
+//         url: profileImage.path,
+//         public_id: profileImage.filename,
+//       };
+//     }
+
+//     // CASE 2: User selects avatar
+//     else if (avatar) {
+//       user.profileImage = {
+//         url: avatar,
+//         public_id: null,
+//       };
+//     }
+
+//     // CASE 3: Generate default avatar
+//     else if (!user.profileImage?.url) {
+//       user.profileImage = {
+//         url: getRandomAvatar(
+//           user.username ||
+//             user.email ||
+//             user.phoneNumber ||
+//             user._id.toString()
+//         ),
+//         public_id: null,
+//       };
+//     }
+
+//     await user.save();
+
+//     return res.status(200).json({
+//       message: "Profile updated successfully",
+//       user: {
+//         _id: user._id,
+//         username: user.username,
+//         email: user.email,
+//         phoneNumber: user.phoneNumber,
+//         phoneSuffix: user.phoneSuffix,
+//         profileImage: user.profileImage,
+//         about: user.about,
+//         lastSeen: user.lastSeen,
+//         isOnline: user.isOnline,
+//         isVerified: user.isVerified,
+//         agreed: user.agreed,
+//         createdAt: user.createdAt,
+//         updatedAt: user.updatedAt,
+//       },
+//     });
+//   } catch (error) {
+//     console.error(
+//       "Error updating profile:",
+//       error
+//     );
+
+//     return res.status(500).json({
+//       message: "Error updating profile",
+//       error,
+//     });
+//   }
+// }
 static async updateProfile(req: Request, res: Response) {
   try {
-    const userId = req.user?._id
-    const { about, username, agreed } = req.body;
-
-    const files = req.files as IExpressFiles;
+    const userId = req.user?._id;
 
     if (!userId) {
       return res.status(401).json({ message: "Unauthorized" });
@@ -253,67 +422,38 @@ static async updateProfile(req: Request, res: Response) {
       return res.status(404).json({ message: "User not found" });
     }
 
-    // update fields
-    if (about !== undefined) user.about = about;
+    const { username, about, agreed, avatar } = req.body;
 
-    if (username !== undefined && username !== null) {
-      user.username = username.trim();
-    }
+    const files = req.files as any;
 
-    if (agreed !== undefined && agreed !== null) {
-      user.agreed = agreed === true || agreed === "true";
-    }
-
-    // avatar generator
-    const getRandomAvatar = (seed: string) =>
-      `https://api.dicebear.com/7.x/initials/svg?seed=${seed}`;
+    if (username) user.username = username.trim();
+    if (about) user.about = about;
+    if (agreed !== undefined) user.agreed = agreed === "true";
 
     const profileImage = files?.profileImage?.[0];
 
-    // CASE 1: user uploads image
     if (profileImage) {
       user.profileImage = {
         url: profileImage.path,
         public_id: profileImage.filename,
       };
-    }
-
-    // CASE 2: only generate avatar if user has NO image at all
-    if ((!user.profileImage || !user.profileImage.url) && !profileImage) {
+    } else if (avatar) {
       user.profileImage = {
-        url: getRandomAvatar(
-          user.username || user.email || user._id.toString()
-        ),
+        url: avatar,
         public_id: null,
       };
     }
 
     await user.save();
 
-    return res.status(200).json({
+    return res.json({
       message: "Profile updated successfully",
-       user: {
-    _id: user._id,
-    username: user.username,
-    email: user.email,
-    phoneNumber: user.phoneNumber,
-    phoneSuffix: user.phoneSuffix,
-    profileImage: user.profileImage,
-    about: user.about,
-    isOnline: user.isOnline,
-    isVerified: user.isVerified,
-    agreed: user.agreed,
-    createdAt: user.createdAt,
-    updatedAt: user.updatedAt,
-  },
+      user,
     });
-
   } catch (error) {
-    console.error("Error updating profile:", error);
-
+    console.error(error);
     return res.status(500).json({
-      message: "Error updating profile",
-      error,
+      message: "Server error",
     });
   }
 }
@@ -481,7 +621,70 @@ static async getAllUsers(req: Request, res: Response) {
     });
   }
 }
+static async reSendOtp( req:Request , res:Response){
+  try {
+    const{email}=req.body
+    if(!email){
+      return res.status(404).json({
+        success: false,
+        message: "User not found",
+      });
+    }
+    const user = await User.findOne({email}).select("+emailOtp emailOtpExpires")
+     if (!user) {
+      return res.status(404).json({
+        success: false,
+        message: "User not found",
+      });
+    }
+      if (user.isVerified) {
+      return res.status(200).json({
+        success: true,
+        message: "Account is already verified",
+      });
+    }
+    await resend_otp(user)
+       return res.status(200).json({
+      success: true,
+      message: "New OTP has been sent to your email",
+    });
+  } catch (error) {
+     console.error(error);
+    return res.status(500).json({
+      success: false,
+      message: "Server error",
+    });
+  }
 
+}
+static async resendPhoneOtp(req: Request, res: Response) {
+  try {
+    const { phoneNumber, phoneSuffix } = req.body;
+
+    if (!phoneNumber || !phoneSuffix) {
+      return res.status(400).json({
+        success: false,
+        message: "Phone number and suffix are required",
+      });
+    }
+
+    const fullPhoneNumber = `${phoneSuffix}${phoneNumber}`;
+
+    await sendOtp(fullPhoneNumber);
+
+    return res.status(200).json({
+      success: true,
+      message: "OTP resent successfully",
+    });
+
+  } catch (error) {
+    console.error("Resend OTP error:", error);
+    return res.status(500).json({
+      success: false,
+      message: "Server error",
+    });
+  }
+}
 
 
 }

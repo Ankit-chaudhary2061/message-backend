@@ -32,4 +32,10 @@ router.get(
   AuthController.checkAuthenticate
 ); 
 router.get("/users", authMiddleware(), AuthController.getAllUsers);
+/* ---------------- EMAIL OTP RESEND ---------------- */
+router.post("/resend-email-otp",authMiddleware(), AuthController.reSendOtp);
+
+/* ---------------- PHONE OTP RESEND (TWILIO) ---------------- */
+router.post("/resend-phone-otp",authMiddleware() ,AuthController.resendPhoneOtp);
+
 export default router;
