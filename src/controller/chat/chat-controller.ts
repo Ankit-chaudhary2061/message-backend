@@ -199,7 +199,7 @@ static async getMessages(req: Request, res: Response) {
       .populate("receiver", "username profileImage")
       .sort({ createdAt: 1 });
 
-      await Message.updateMany({ conversationId, receiver: userId ,messageStatus: {$ne:["sent", "delivered"]}},{$set: { messageStatus: "read" }});
+      await Message.updateMany({ conversationId, receiver: userId ,messageStatus: { $in: ["sent", "delivered"] }},{$set: { messageStatus: "read" }});
       conversation.unReadCounts = 0;
       await conversation.save();
     
@@ -228,14 +228,25 @@ static async markasRead(req: Request, res: Response) {
         message: "Unauthorized",
       });
     }
-    let messages = await Message.find({_id:{ $in: messageId },receiver: userId, $set: { messageStatus: "read" }});
+    let messages = await Message.find({
+  _id: { $in: messageId },
+  receiver: userId,
+});
     if (!messages.length) {
       return res.status(404).json({
         success: false,
         message: "Message not found",
       });
     }
-    await Message.updateMany({_id:{ $in: messageId },receiver: userId },{$set: { messageStatus: "read" }});
+  await Message.updateMany(
+  {
+    _id: { $in: messageId },
+    receiver: userId,
+  },
+  {
+    $set: { messageStatus: "read" },
+  }
+);
     if (req.io && req.socketUserMap) {
       for(const message of messages){
         const senderSocketId = req.socketUserMap.get(message.sender.toString());

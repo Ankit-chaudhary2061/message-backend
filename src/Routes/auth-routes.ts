@@ -4,13 +4,7 @@ import multer from "multer";
 import storage from "../middlerware/cloudinary-midlleware";
 import { authMiddleware } from "../middlerware/auth-middleware";
 import { Request, Response } from "express";
-
-const upload = multer({
-  storage,
-  limits: {
-    fileSize: 50 * 1024 * 1024, 
-  },
-});
+import {upload} from "../middlerware/cloudinary-midlleware"
 
 
 const router: Router = express.Router();
@@ -20,7 +14,29 @@ router.post("/verify-otp", AuthController.verifyOTP);
 router.patch(
   "/update-profile",
   authMiddleware(),
-  upload.fields([{ name: "profileImage", maxCount: 1 }]),
+
+  (req, res, next) => {
+    upload.fields([{ name: "profileImage", maxCount: 1 }])(
+      req,
+      res,
+      (err: any) => {
+        if (err) {
+          console.error("MULTER ERROR:");
+          console.dir(err, { depth: null });
+
+          return res.status(500).json({
+            success: false,
+            message: err.message || "Upload failed",
+            error: err,
+          });
+        }
+
+        console.log(" Upload passed");
+        next();
+      }
+    );
+  },
+
   AuthController.updateProfile
 );
 

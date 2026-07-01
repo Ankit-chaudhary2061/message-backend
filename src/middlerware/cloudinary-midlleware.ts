@@ -1,38 +1,56 @@
 import { v2 as cloudinary } from "cloudinary";
 import { CloudinaryStorage } from "multer-storage-cloudinary";
-
+import multer from "multer";
 import dotenv from "dotenv";
+
 dotenv.config();
 
-
-
 cloudinary.config({
-  cloud_name: process.env.CLOUDINARY_CLOUD_NAME || "dqswf244s",
+cloud_name: process.env.CLOUDINARY_CLOUD_NAME || "dqswf244s",
   api_key: process.env.CLOUDINARY_API_KEY || "945682592389545",
   api_secret: process.env.CLOUDINARY_API_SECRET || "PNZrfIhi8GyKe-QjcrWU3QuLsw0",
 });
 
 const storage = new CloudinaryStorage({
-  cloudinary: cloudinary,
-  params: async (req: any, file: any) => {
-    return {
-      folder: "chat-app",
-      resource_type: "auto",
-      public_id: `${Date.now()}-${file.originalname}`,
-      allowed_formats: [
-        "jpg",
-        "jpeg",
-        "png",
-        "gif",
-        "webp",
-        "mp4",
-        "mov",
-        "avi",
-        "mkv"
-      ],
-    };
+  cloudinary,
+  params: async (req, file) => ({
+    folder: "chat-app",
+    resource_type: "auto",
+    public_id: `${Date.now()}-${file.originalname}`,
+  }),
+});
+
+export const upload = multer({
+  storage,
+  limits: {
+    fileSize: 100 * 1024 * 1024, // 100 MB
+  },
+  fileFilter(req, file, cb) {
+    const allowed = [
+      // Images
+      "image/jpeg",
+      "image/jpg",
+      "image/png",
+      "image/webp",
+      "image/gif",
+
+      // Videos
+      "video/mp4",
+      "video/quicktime", // .mov
+      "video/x-msvideo", // .avi
+      "video/x-matroska", // .mkv
+      "video/webm",
+    ];
+
+    if (allowed.includes(file.mimetype)) {
+      cb(null, true);
+    } else {
+      cb(new Error("Only images and videos are allowed."));
+    }
   },
 });
+
+
 
 
 

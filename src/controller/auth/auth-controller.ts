@@ -410,32 +410,35 @@ else if (phoneNumber && otp) {
 // }
 static async updateProfile(req: Request, res: Response) {
   try {
+    console.log("BODY:", req.body);
+    console.log("FILE:", req.file);
+
     const userId = req.user?._id;
 
     if (!userId) {
-      return res.status(401).json({ message: "Unauthorized" });
+      return res.status(401).json({
+        message: "Unauthorized",
+      });
     }
 
     const user = await User.findById(userId);
 
     if (!user) {
-      return res.status(404).json({ message: "User not found" });
+      return res.status(404).json({
+        message: "User not found",
+      });
     }
 
     const { username, about, agreed, avatar } = req.body;
 
-    const files = req.files as any;
-
     if (username) user.username = username.trim();
-    if (about) user.about = about;
+    if (about) user.about = about.trim();
     if (agreed !== undefined) user.agreed = agreed === "true";
 
-    const profileImage = files?.profileImage?.[0];
-
-    if (profileImage) {
+    if (req.file) {
       user.profileImage = {
-        url: profileImage.path,
-        public_id: profileImage.filename,
+        url: (req.file as any).path,
+        public_id: (req.file as any).filename,
       };
     } else if (avatar) {
       user.profileImage = {
@@ -446,14 +449,19 @@ static async updateProfile(req: Request, res: Response) {
 
     await user.save();
 
-    return res.json({
+    return res.status(200).json({
+      success: true,
       message: "Profile updated successfully",
       user,
     });
-  } catch (error) {
+
+  } catch (error: any) {
+    console.error("UPDATE PROFILE ERROR");
     console.error(error);
+
     return res.status(500).json({
-      message: "Server error",
+      success: false,
+      message: error.message,
     });
   }
 }
@@ -595,9 +603,9 @@ static async getAllUsers(req: Request, res: Response) {
           participants: { $all: [loggedInUser, user._id] },
         })
           .populate({
-            path: "latestMessage",
-            select: "content createdAt sender receiver",
-          })
+  path: "lastMessage",
+  select: "content createdAt sender receiver",
+})
           .lean();
 
         return {
