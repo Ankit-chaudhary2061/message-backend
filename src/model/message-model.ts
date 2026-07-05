@@ -10,10 +10,20 @@ const messageSchema = new mongoose.Schema({
 },
     imageOrVideoUrl: { type: String },
     contentType: { type: String, enum: ["text", "image", "video"], default: "text" },
-    reactions:[{
-        user: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true },
-        emoji: { type: String, required: true }
-    }],
+reactions: [
+  {
+    _id: false,
+    user: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "User",
+      required: true,
+    },
+    emoji: {
+      type: String,
+      required: true,
+    },
+  },
+],
       isEdited: {
     type: Boolean,
     default: false,

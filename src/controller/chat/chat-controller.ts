@@ -9,40 +9,164 @@ import { UpdateConfigurationRequest } from 'twilio/lib/rest/conversations/v2/con
 
 class ChatController {
 
+// static async sendMessage(req: Request, res: Response) {
+//     try {
+//         console.log("========== SEND MESSAGE START ==========");
+
+//     const { senderId, receiverId, content } = req.body;
+//     console.log("1. Body:", { senderId, receiverId, content });
+
+//     if (!senderId || !receiverId) {
+//       return res.status(400).json({
+//         success: false,
+//         message: "senderId and receiverId are required",
+//       });
+//     }
+//  const file = req.file;
+//     console.log("2. File:", file);
+
+//     if (!content && !file) {
+//       return res.status(400).json({
+//         success: false,
+//         message: "Message content or file is required",
+//       });
+//     }
+// const participantsKey = [senderId, receiverId]
+//   .sort()
+//   .join("-");
+//     let conversation = await Conversation.findOne({
+//   participantsKey,
+// });
+//         console.log("Received message data:", { senderId, receiverId, content, file });
+//         // Here you would typically save the message to the database and handle file storage if necessary
+
+// if (!conversation) {
+//   conversation = new Conversation({
+//     participants: [senderId, receiverId],
+//     participantsKey,
+//   });
+
+//   await conversation.save();
+// }
+//        let contentType: "text" | "image" | "video" = "text";
+//     let fileUrl = "";
+
+//     if (file) {
+//       fileUrl = file.path;
+
+//       if (file.mimetype.startsWith("image/")) {
+//         contentType = "image";
+//       } else if (file.mimetype.startsWith("video/")) {
+//         contentType = "video";
+//       }else {
+//         return res.status(400).json({
+//           success: false,
+//           message: "Unsupported file type",
+//         });
+//       }
+//     }else if (content?.trim()) {
+//         contentType = "text";
+//       }else{
+//         return res.status(400).json({
+//           success: false,
+//           message: "Message content cannot be empty",
+//         }); 
+//       } 
+
+
+//     const newMessage = await Message.create({
+//   conversationId: conversation._id,
+//   sender: senderId,
+//   receiver: receiverId,
+//   content: content || "",
+//   imageOrVideoUrl: fileUrl,
+//   contentType,
+//   messageStatus: "sent",
+// });
+
+// conversation.lastMessage = newMessage._id;
+// conversation.lastMessageTime = new Date();
+// conversation.unReadCounts += 1;
+
+// await conversation.save();
+// const populatedMessage = await Message.findById(newMessage._id).populate("sender", "username profileImage")
+// .populate("receiver", "username profileImage");
+
+// if (req.io && req.socketUserMap) {
+//   const receiverSocketId = req.socketUserMap.get(receiverId.toString());
+//   if (receiverSocketId) {
+//     const messagePayload = populatedMessage?.toObject?.() || populatedMessage;
+//     req.io.to(receiverSocketId).emit("receive_message", {
+//       ...messagePayload,
+//       messageStatus: "delivered",
+//     });
+//     await Message.findByIdAndUpdate(newMessage._id, {
+//       messageStatus: "delivered",
+//     });
+//   }
+// }
+
+//     return res.status(201).json({
+//       success: true,
+//       message: "Message sent successfully",
+//       data: populatedMessage,
+//     });
+
+       
+
+
+
+//     }catch(error :any){
+//         console.error("Error sending message:", error);
+//         res.status(500).json({ message: "Internal server error" });
+// }
+//     }
+
 static async sendMessage(req: Request, res: Response) {
-    try {
-        const { senderId, receiverId, content } = req.body;
-        if (!senderId || !receiverId) {
-          return res.status(400).json({
-            success: false,
-            message: "senderId and receiverId are required",
-          });
-        }
-        const file = req.file;
-        if (!content && !file) {
-  return res.status(400).json({
-    success: false,
-    message: "Message content or file is required",
-  });
-}
-const participantsKey = [senderId, receiverId]
-  .sort()
-  .join("-");
+  try {
+    console.log("========== SEND MESSAGE START ==========");
+
+    const { senderId, receiverId, content } = req.body;
+    console.log("1. Body:", { senderId, receiverId, content });
+
+    if (!senderId || !receiverId) {
+      return res.status(400).json({
+        success: false,
+        message: "senderId and receiverId are required",
+      });
+    }
+
+    const file = req.file;
+    console.log("2. File:", file);
+
+    if (!content && !file) {
+      return res.status(400).json({
+        success: false,
+        message: "Message content or file is required",
+      });
+    }
+
+    const participantsKey = [senderId, receiverId].sort().join("-");
+    console.log("3. participantsKey:", participantsKey);
+
     let conversation = await Conversation.findOne({
-  participantsKey,
-});
-        console.log("Received message data:", { senderId, receiverId, content, file });
-        // Here you would typically save the message to the database and handle file storage if necessary
+      participantsKey,
+    });
 
-if (!conversation) {
-  conversation = new Conversation({
-    participants: [senderId, receiverId],
-    participantsKey,
-  });
+    console.log("4. Conversation Found:", conversation?._id);
 
-  await conversation.save();
-}
-       let contentType: "text" | "image" | "video" = "text";
+    if (!conversation) {
+      console.log("5. Creating new conversation...");
+
+      conversation = await Conversation.create({
+        participants: [senderId, receiverId],
+        participantsKey,
+      });
+
+      console.log("6. Conversation Created:", conversation._id);
+    }
+
+    let contentType: "text" | "image" | "video" = "text";
     let fileUrl = "";
 
     if (file) {
@@ -52,53 +176,83 @@ if (!conversation) {
         contentType = "image";
       } else if (file.mimetype.startsWith("video/")) {
         contentType = "video";
-      }else {
+      } else {
         return res.status(400).json({
           success: false,
           message: "Unsupported file type",
         });
       }
-    }else if (content?.trim()) {
-        contentType = "text";
-      }else{
-        return res.status(400).json({
-          success: false,
-          message: "Message content cannot be empty",
-        }); 
-      } 
+    } else if (content?.trim()) {
+      contentType = "text";
+    } else {
+      return res.status(400).json({
+        success: false,
+        message: "Message content cannot be empty",
+      });
+    }
 
+    console.log("7. Creating message...");
 
     const newMessage = await Message.create({
-  conversationId: conversation._id,
-  sender: senderId,
-  receiver: receiverId,
-  content: content || "",
-  imageOrVideoUrl: fileUrl,
-  contentType,
-  messageStatus: "sent",
-});
-
-conversation.lastMessage = newMessage._id;
-conversation.lastMessageTime = new Date();
-conversation.unReadCounts += 1;
-
-await conversation.save();
-const populatedMessage = await Message.findById(newMessage._id).populate("sender", "username profileImage")
-.populate("receiver", "username profileImage");
-
-if (req.io && req.socketUserMap) {
-  const receiverSocketId = req.socketUserMap.get(receiverId.toString());
-  if (receiverSocketId) {
-    const messagePayload = populatedMessage?.toObject?.() || populatedMessage;
-    req.io.to(receiverSocketId).emit("receive_message", {
-      ...messagePayload,
-      messageStatus: "delivered",
+      conversationId: conversation._id,
+      sender: senderId,
+      receiver: receiverId,
+      content: content || "",
+      imageOrVideoUrl: fileUrl,
+      contentType,
+      messageStatus: "sent",
     });
-    await Message.findByIdAndUpdate(newMessage._id, {
-      messageStatus: "delivered",
-    });
-  }
-}
+
+    console.log("8. Message Created:", newMessage._id);
+
+    conversation.lastMessage = newMessage._id as any;
+    conversation.lastMessageTime = new Date();
+    conversation.unReadCounts += 1;
+
+    console.log("9. Saving conversation...");
+    await conversation.save();
+    console.log("10. Conversation Saved");
+
+    console.log("11. Populating message...");
+    const populatedMessage = await Message.findById(newMessage._id)
+      .populate("sender", "username profileImage")
+      .populate("receiver", "username profileImage");
+
+    console.log("12. Message Populated");
+
+    if (req.io && req.socketUserMap) {
+      console.log("13. Socket Exists");
+      console.log("req.io =", req.io);
+console.log("req.socketUserMap =", req.socketUserMap);
+
+      const receiverSocketId = req.socketUserMap.get(receiverId.toString());
+console.log("Map:", req.socketUserMap);
+console.log("Receiver:", receiverId);
+console.log("Socket ID:", req.socketUserMap.get(receiverId.toString()));
+console.log("req.io:", req.io);
+console.log("req.socketUserMap:", req.socketUserMap);
+console.log("Has io:", !!req.io);
+console.log("Has socketUserMap:", !!req.socketUserMap);
+
+      console.log("14. Receiver Socket:", receiverSocketId);
+
+      if (receiverSocketId) {
+        req.io.to(receiverSocketId).emit("receive_message", {
+          ...(populatedMessage?.toObject?.() || populatedMessage),
+          messageStatus: "delivered",
+        });
+
+        console.log("15. Socket Event Sent");
+
+        await Message.findByIdAndUpdate(newMessage._id, {
+          messageStatus: "delivered",
+        });
+
+        console.log("16. Message Status Updated");
+      }
+    }
+
+    console.log("17. Sending Response");
 
     return res.status(201).json({
       success: true,
@@ -106,17 +260,15 @@ if (req.io && req.socketUserMap) {
       data: populatedMessage,
     });
 
-       
+  } catch (error: any) {
+    console.error("SEND MESSAGE ERROR:", error);
 
-
-
-    }catch(error :any){
-        console.error("Error sending message:", error);
-        res.status(500).json({ message: "Internal server error" });
+    return res.status(500).json({
+      success: false,
+      message: error.message,
+    });
+  }
 }
-    }
-
-
 
 
 static async getConversation(req: Request, res: Response) {

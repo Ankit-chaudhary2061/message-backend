@@ -22,8 +22,8 @@ app.use(express.urlencoded({ extended: true })); // ✅ IMPORTANT
 app.use(cookieParser());
 
 // Routes
-app.use("/api/auth", authRoutes);
-app.use("/api/chat", chatRoutes);
-app.use("/api/status", statusRoutes);
+// app.use("/api/auth", authRoutes);
+// app.use("/api/chat", chatRoutes);
+// app.use("/api/status", statusRoutes);
 
 export default app;

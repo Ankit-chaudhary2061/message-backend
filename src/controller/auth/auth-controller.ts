@@ -264,16 +264,22 @@ else if (phoneNumber && otp) {
     // ==============================
     // CREATE TOKEN
     // ==============================
-    const token = signAccessToken({
-      _id: user._id,
-    });
+  console.log("Reached token generation");
+console.log("User ID:", user._id);
+
+const token = signAccessToken({
+  _id: user._id,
+});
+
+console.log("Generated Token:", token);
 
     res.cookie("token", token, {
-      httpOnly: true,
-      secure: true, // HTTPS in production
-      sameSite: "none",
-      maxAge: 365 * 24 * 60 * 60 * 1000,
-    });
+  httpOnly: true,
+  secure: process.env.NODE_ENV === "production",
+  sameSite:
+    process.env.NODE_ENV === "production" ? "none" : "lax",
+  maxAge: 365 * 24 * 60 * 60 * 1000,
+});
 
     // ==============================
     // RESPONSE (WHATSAPP STYLE)

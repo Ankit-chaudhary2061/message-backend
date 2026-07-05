@@ -328,6 +328,7 @@ socket.on(
     emoji: string;
   }) => {
     try {
+      // Find message
       const message = await Message.findById(data.messageId);
 
       if (!message) {
@@ -337,69 +338,74 @@ socket.on(
         return;
       }
 
-      // Find existing reaction from this user
+      // Find existing reaction by this user
       const existingReactionIndex = message.reactions.findIndex(
-        (r) => r.user.toString() === data.userId
+        (reaction) => reaction.user.toString() === data.userId
       );
 
-      if (existingReactionIndex > -1) {
+      if (existingReactionIndex !== -1) {
         const existingReaction =
           message.reactions[existingReactionIndex];
 
-        // CASE 1: Same emoji clicked again → remove reaction
+        // Remove reaction if same emoji clicked again
         if (existingReaction.emoji === data.emoji) {
           message.reactions.splice(existingReactionIndex, 1);
         }
-
-        // CASE 2: Different emoji → update reaction
+        // Otherwise update emoji
         else {
           existingReaction.emoji = data.emoji;
         }
       } else {
-        // CASE 3: New reaction
+        // Add new reaction
         message.reactions.push({
           user: data.userId,
           emoji: data.emoji,
         });
       }
 
+      // Save changes
       await message.save();
 
-      // Get updated message with user details
+      // Get fully populated updated message
       const populatedMessage = await Message.findById(message._id)
         .populate("sender", "username profileImage")
-        .populate("receiver", "username")
-        .populate("reactions.user", "username")
-        .lean();
+        .populate("receiver", "username profileImage")
+        .populate("reactions.user", "username profileImage");
 
-      const reactionUpdate = {
-        messageId: message._id,
-        reactions: populatedMessage?.reactions || [],
-      };
-
-      // Send update to sender
-      const senderSocketId = onlineUsers.get(
-        populatedMessage?.sender._id.toString() || ""
-      );
-
-      if (senderSocketId) {
-        io.to(senderSocketId).emit(
-          "reaction_updated",
-          reactionUpdate
-        );
+      if (!populatedMessage) {
+        socket.emit("reaction-error", {
+          message: "Unable to load updated message.",
+        });
+        return;
       }
 
-      // Send update to receiver
-      const receiverSocketId = onlineUsers.get(
-        populatedMessage?.receiver._id.toString() || ""
-      );
+    const senderId = populatedMessage.sender._id.toString();
+const receiverId = populatedMessage.receiver._id.toString();
 
-      if (receiverSocketId) {
-        io.to(receiverSocketId).emit(
-          "reaction_updated",
-          reactionUpdate
-        );
-      }
+const senderSocketId = onlineUsers.get(senderId);
+const receiverSocketId = onlineUsers.get(receiverId);
+
+ // send to sender
+if (senderSocketId) {
+  io.to(senderSocketId).emit(
+    "reaction_updated",
+    populatedMessage
+  );
+}
+
+// send to receiver
+if (receiverSocketId) {
+  io.to(receiverSocketId).emit(
+    "reaction_updated",
+    populatedMessage
+  );
+}
+
+      // Optional: acknowledge to the user who reacted
+   socket.emit(
+  "reaction_updated",
+  populatedMessage
+);
     } catch (error) {
       console.error("Error occurred while adding reaction:", error);
 
