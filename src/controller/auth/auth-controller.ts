@@ -16,122 +16,222 @@ interface IExpressFiles {
 
 
 class AuthController {
-   static async sendOTP(req: Request, res: Response) {
-    try {
-      const { phoneNumber, phoneSuffix, email } = req.body;
+//    static async sendOTP(req: Request, res: Response) {
+//     try {
+//      const { phoneNumber, phoneSuffix, email } = req.body;
 
-      let user;
+// console.log("REQ BODY:", req.body);
+// console.log({
+//   email,
+//   phoneNumber,
+//   phoneSuffix,
+// });
 
-      /* ---------------- EMAIL OTP ---------------- */
-      if (email) {
-        user = await User.findOne({ email });
+//       let user;
 
-        if (!user) {
-          user = new User({
-            email,
-            phoneNumber: null,
-            phoneSuffix: null,
+//       /* ---------------- EMAIL OTP ---------------- */
+//       if (email) {
+//         user = await User.findOne({ email });
 
-            username: null,
+//         if (!user) {
+//           user = new User({
+//             email,
+//             phoneNumber: null,
+//             phoneSuffix: null,
 
-            emailOtp: null,
-            emailOtpExpires: null,
+//             username: null,
 
-            profileImage: {
-              url: null,
-              public_id: null,
-            },
+//             emailOtp: null,
+//             emailOtpExpires: null,
 
-            about: null,
-            lastSeen: null,
+//             profileImage: {
+//               url: null,
+//               public_id: null,
+//             },
 
-            isOnline: false,
-            isVerified: false,
-            agreed: false,
-          });
-        }
+//             about: null,
+//             lastSeen: null,
 
-        const otp = createOtp();
+//             isOnline: false,
+//             isVerified: false,
+//             agreed: false,
+//           });
+//         }
 
-        const hashedOtp = await bcrypt.hash(otp, 10);
+//         const otp = createOtp();
 
-        const expiryTime = new Date(
-          Date.now() + 5 * 60 * 1000 // 5 minutes
-        );
+//         const hashedOtp = await bcrypt.hash(otp, 10);
 
-        user.emailOtp = hashedOtp;
-        user.emailOtpExpires = expiryTime;
+//         const expiryTime = new Date(
+//           Date.now() + 5 * 60 * 1000 // 5 minutes
+//         );
 
-        await user.save();
+//         user.emailOtp = hashedOtp;
+//         user.emailOtpExpires = expiryTime;
 
-        const htmlContent = otpVerificationHtml(email, otp);
+//         await user.save();
 
-        await sendMail({
-          to: email,
-          subject: "Your OTP for Account Verification",
-          html: htmlContent,
-        });
+//         const htmlContent = otpVerificationHtml(email, otp);
 
-        return res.status(200).json({
-          status: "success",
-          message: "OTP sent to email",
-        });
-      }
+//         await sendMail({
+//           to: email,
+//           subject: "Your OTP for Account Verification",
+//           html: htmlContent,
+//         });
 
-      /* ---------------- PHONE OTP ---------------- */
-      if (!phoneNumber || !phoneSuffix) {
-        return res.status(400).json({
-          status: "error",
-          message: "Phone number and suffix are required",
-        });
-      }
+//         return res.status(200).json({
+//           status: "success",
+//           message: "OTP sent to email",
+//         });
+//       }
 
-      const fullPhoneNumber = `${phoneSuffix}${phoneNumber}`;
-console.log("Sending OTP To:", fullPhoneNumber);
-      user = await User.findOne({ phoneNumber });
+//       /* ---------------- PHONE OTP ---------------- */
+//       if (!phoneNumber || !phoneSuffix) {
+//         return res.status(400).json({
+//           status: "error",
+//           message: "Phone number and suffix are required",
+//         });
+//       }
+
+//       const fullPhoneNumber = `${phoneSuffix}${phoneNumber}`;
+// console.log("Sending OTP To:", fullPhoneNumber);
+//       user = await User.findOne({ phoneNumber });
+
+//       if (!user) {
+//       user = new User({
+//   email,
+
+//   username: null,
+
+//   emailOtp: null,
+//   emailOtpExpires: null,
+
+//   profileImage: {
+//     url: null,
+//     public_id: null,
+//   },
+
+//   about: null,
+//   lastSeen: null,
+
+//   isOnline: false,
+//   isVerified: false,
+//   agreed: false,
+// });
+//       }
+
+//       await sendOtp(fullPhoneNumber);
+
+//       await user.save();
+
+//       return res.status(200).json({
+//         status: "success",
+//         message: "OTP sent to phone",
+//       });
+//     } catch (error: any) {
+//       console.error("========== SEND OTP ERROR ==========");
+//       console.error("Message:", error?.message);
+//       console.error("Stack:", error?.stack);
+//       console.error("Full Error:", error);
+//       console.error("===================================");
+
+//       return res.status(500).json({
+//         status: "error",
+//         message: error?.message || "Failed to send OTP",
+//       });
+//     }
+//   }
+
+static async sendOTP(req: Request, res: Response) {
+  try {
+    const { email, phoneNumber, phoneSuffix } = req.body;
+
+    console.log("REQ BODY:", req.body);
+
+    // ==========================
+    // EMAIL LOGIN
+    // ==========================
+    if (email) {
+      let user = await User.findOne({ email });
 
       if (!user) {
         user = new User({
-          phoneNumber,
-          phoneSuffix,
-
-          username: null,
-
-          profileImage: {
-            url: null,
-            public_id: null,
-          },
-
-          about: null,
-          lastSeen: null,
-
-          isOnline: false,
-          isVerified: false,
-          agreed: false,
+          email,
         });
       }
 
-      await sendOtp(fullPhoneNumber);
+      const otp = createOtp();
 
-      await user.save();
+console.log("Generated OTP:", otp);
+    const hashedOtp = await bcrypt.hash(otp, 10);
+
+console.log(
+  "Compare before save:",
+  await bcrypt.compare(otp, hashedOtp)
+);
+   user.emailOtp = hashedOtp;
+user.emailOtpExpires = new Date(Date.now() + 5 * 60 * 1000);
+console.log("USER BEFORE SAVE:");
+console.log(user);
+console.log(user.toObject());
+    const html = otpVerificationHtml(email, otp);
+
+console.log("OTP inside HTML:", otp);
+console.log(html);
+
+await user.save();
+
+
+      await sendMail({
+  to: email,
+  subject: "Your OTP",
+  html,
+});
 
       return res.status(200).json({
         status: "success",
-        message: "OTP sent to phone",
-      });
-    } catch (error: any) {
-      console.error("========== SEND OTP ERROR ==========");
-      console.error("Message:", error?.message);
-      console.error("Stack:", error?.stack);
-      console.error("Full Error:", error);
-      console.error("===================================");
-
-      return res.status(500).json({
-        status: "error",
-        message: error?.message || "Failed to send OTP",
+        message: "OTP sent to email",
       });
     }
+
+    // ==========================
+    // PHONE LOGIN
+    // ==========================
+    if (!phoneNumber || !phoneSuffix) {
+      return res.status(400).json({
+        status: "error",
+        message: "Phone number and phone suffix are required.",
+      });
+    }
+
+    let user = await User.findOne({ phoneNumber });
+
+    if (!user) {
+      user = new User({
+        phoneNumber,
+        phoneSuffix,
+      });
+    }
+
+    const fullPhone = `${phoneSuffix}${phoneNumber}`;
+
+    await sendOtp(fullPhone);
+
+    await user.save();
+
+    return res.status(200).json({
+      status: "success",
+      message: "OTP sent to phone.",
+    });
+  } catch (error: any) {
+    console.error(error);
+
+    return res.status(500).json({
+      status: "error",
+      message: error.message,
+    });
   }
+}
 
 
 static async verifyOTP(req: Request, res: Response) {
@@ -180,6 +280,7 @@ static async verifyOTP(req: Request, res: Response) {
       console.log("=================================");
 
       // Invalid OTP
+      console.log(req.body);
       if (!otpMatched) {
         return res.status(400).json({
           success: false,
@@ -696,6 +797,41 @@ static async resendPhoneOtp(req: Request, res: Response) {
     return res.status(500).json({
       success: false,
       message: "Server error",
+    });
+  }
+}
+static async fetchMe(req: Request, res: Response) {
+  try {
+    const userId = req.user?._id;
+
+    if (!userId) {
+      return res.status(401).json({
+        status: "error",
+        message: "Unauthorized",
+      });
+    }
+
+    const user = await User.findById(userId).select(
+      "-emailOtp -emailOtpExpires -phoneOtp -phoneOtpExpires"
+    );
+
+    if (!user) {
+      return res.status(404).json({
+        status: "error",
+        message: "User not found",
+      });
+    }
+
+    return res.status(200).json({
+      status: "success",
+      user,
+    });
+  } catch (error: any) {
+    console.error("FETCH ME ERROR:", error);
+
+    return res.status(500).json({
+      status: "error",
+      message: error.message || "Failed to fetch user",
     });
   }
 }

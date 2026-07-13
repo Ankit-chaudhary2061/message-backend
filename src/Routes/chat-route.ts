@@ -31,5 +31,9 @@ router.put("/messages/:messageId", authMiddleware(), ChatController.editMessage)
 router.delete("/messages/:messageId", authMiddleware(), ChatController.deleteMessage);
 router.put("/messages/read", authMiddleware(), ChatController.markasRead);
 router.delete("/conversations/:conversationId", authMiddleware(), ChatController.deleteConversation);
-
+router.patch(
+  "/messages/:messageId/reaction",
+  authMiddleware(),
+  ChatController.addReaction
+);
 export default router;

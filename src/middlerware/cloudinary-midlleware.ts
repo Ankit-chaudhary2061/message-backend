@@ -2,7 +2,7 @@ import { v2 as cloudinary } from "cloudinary";
 import { CloudinaryStorage } from "multer-storage-cloudinary";
 import multer from "multer";
 import dotenv from "dotenv";
-
+import path from "path";
 dotenv.config();
 
 cloudinary.config({
@@ -11,15 +11,21 @@ cloud_name: process.env.CLOUDINARY_CLOUD_NAME || "dqswf244s",
   api_secret: process.env.CLOUDINARY_API_SECRET || "PNZrfIhi8GyKe-QjcrWU3QuLsw0",
 });
 
+
+
 const storage = new CloudinaryStorage({
   cloudinary,
-  params: async (req, file) => ({
-    folder: "chat-app",
-    resource_type: "auto",
-    public_id: `${Date.now()}-${file.originalname}`,
-  }),
-});
+  params: async (req, file) => {
+    const isImage = file.mimetype.startsWith("image/");
 
+    return {
+      folder: "chat-app",
+      resource_type: isImage ? "image" : "video",
+      public_id: `${Date.now()}-${path.parse(file.originalname).name}`,
+      ...(isImage ? { format: "jpg" } : {}),
+    };
+  },
+});
 export const upload = multer({
   storage,
   limits: {

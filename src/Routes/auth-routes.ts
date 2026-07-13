@@ -8,7 +8,7 @@ import {upload} from "../middlerware/cloudinary-midlleware"
 
 
 const router: Router = express.Router();
-
+router.get("/me", authMiddleware(), AuthController.fetchMe);
 router.post("/send-otp", AuthController.sendOTP);
 router.post("/verify-otp", AuthController.verifyOTP);
 router.patch(
@@ -16,7 +16,7 @@ router.patch(
   authMiddleware(),
 
   (req, res, next) => {
-    upload.fields([{ name: "profileImage", maxCount: 1 }])(
+    upload.single("profileImage")(
       req,
       res,
       (err: any) => {
@@ -31,7 +31,10 @@ router.patch(
           });
         }
 
-        console.log(" Upload passed");
+        console.log("Upload passed");
+        console.log("BODY:", req.body);
+        console.log("FILE:", req.file);
+
         next();
       }
     );

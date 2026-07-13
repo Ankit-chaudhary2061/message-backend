@@ -121,7 +121,6 @@ class ChatController {
 //         res.status(500).json({ message: "Internal server error" });
 // }
 //     }
-
 static async sendMessage(req: Request, res: Response) {
   try {
     console.log("========== SEND MESSAGE START ==========");
@@ -192,7 +191,8 @@ static async sendMessage(req: Request, res: Response) {
     }
 
     console.log("7. Creating message...");
-
+console.log(req.body);
+console.log(req.file);
     const newMessage = await Message.create({
       conversationId: conversation._id,
       sender: senderId,
@@ -202,7 +202,7 @@ static async sendMessage(req: Request, res: Response) {
       contentType,
       messageStatus: "sent",
     });
-
+console.log(req.file);
     console.log("8. Message Created:", newMessage._id);
 
     conversation.lastMessage = newMessage._id as any;
@@ -542,6 +542,87 @@ static async deleteConversation(req: Request, res: Response) {
     });
   } catch (error) {
     console.error("Error deleting conversation:", error);
+    return res.status(500).json({
+      success: false,
+      message: "Internal server error",
+    });
+  }
+}
+static async addReaction(req: Request, res: Response) {
+  try {
+    const userId = req.user?._id;
+    const { messageId, emoji } = req.body;
+
+    if (!userId) {
+      return res.status(401).json({
+        success: false,
+        message: "Unauthorized",
+      });
+    }
+
+    const message = await Message.findById(messageId);
+
+    if (!message) {
+      return res.status(404).json({
+        success: false,
+        message: "Message not found",
+      });
+    }
+
+    // Check if this user has already reacted
+    const existingReaction = message.reactions.find(
+      (reaction: any) =>
+        reaction.user.toString() === userId.toString()
+    );
+
+    if (existingReaction) {
+      // Update existing reaction
+      existingReaction.emoji = emoji;
+    } else {
+      // Add new reaction
+      message.reactions.push({
+        user: userId,
+        emoji,
+      });
+    }
+
+    await message.save();
+
+    const updatedMessage = await Message.findById(messageId)
+      .populate("sender", "username profileImage")
+      .populate("receiver", "username profileImage")
+      .populate("reactions.user", "username profileImage");
+
+    if (req.io && req.socketUserMap) {
+      const receiverSocketId = req.socketUserMap.get(
+        message.receiver.toString()
+      );
+
+      const senderSocketId = req.socketUserMap.get(
+        message.sender.toString()
+      );
+
+      if (receiverSocketId) {
+        req.io
+          .to(receiverSocketId)
+          .emit("reaction_updated", updatedMessage);
+      }
+
+      if (senderSocketId) {
+        req.io
+          .to(senderSocketId)
+          .emit("reaction_updated", updatedMessage);
+      }
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: "Reaction added successfully",
+      data: updatedMessage,
+    });
+  } catch (error) {
+    console.error("Error adding reaction:", error);
+
     return res.status(500).json({
       success: false,
       message: "Internal server error",

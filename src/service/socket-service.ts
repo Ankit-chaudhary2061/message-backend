@@ -328,7 +328,6 @@ socket.on(
     emoji: string;
   }) => {
     try {
-      // Find message
       const message = await Message.findById(data.messageId);
 
       if (!message) {
@@ -338,36 +337,58 @@ socket.on(
         return;
       }
 
-      // Find existing reaction by this user
-      const existingReactionIndex = message.reactions.findIndex(
-        (reaction) => reaction.user.toString() === data.userId
+      const existingReaction = message.reactions.find((reaction) =>
+        reaction.user.equals(data.userId)
       );
 
-      if (existingReactionIndex !== -1) {
-        const existingReaction =
-          message.reactions[existingReactionIndex];
-
-        // Remove reaction if same emoji clicked again
-        if (existingReaction.emoji === data.emoji) {
-          message.reactions.splice(existingReactionIndex, 1);
-        }
-        // Otherwise update emoji
-        else {
-          existingReaction.emoji = data.emoji;
-        }
-      } else {
-        // Add new reaction
-        message.reactions.push({
-          user: data.userId,
-          emoji: data.emoji,
+      // ==========================
+      // Remove reaction (clicked same emoji)
+      // ==========================
+      if (existingReaction && existingReaction.emoji === data.emoji) {
+        await Message.findByIdAndUpdate(data.messageId, {
+          $pull: {
+            reactions: {
+              user: data.userId,
+            },
+          },
         });
       }
 
-      // Save changes
-      await message.save();
+      // ==========================
+      // Update reaction
+      // ==========================
+      else if (existingReaction) {
+        await Message.findOneAndUpdate(
+          {
+            _id: data.messageId,
+            "reactions.user": data.userId,
+          },
+          {
+            $set: {
+              "reactions.$.emoji": data.emoji,
+            },
+          }
+        );
+      }
 
-      // Get fully populated updated message
-      const populatedMessage = await Message.findById(message._id)
+      // ==========================
+      // Add new reaction
+      // ==========================
+      else {
+        await Message.findByIdAndUpdate(data.messageId, {
+          $push: {
+            reactions: {
+              user: data.userId,
+              emoji: data.emoji,
+            },
+          },
+        });
+      }
+
+      // ==========================
+      // Reload updated message
+      // ==========================
+      const populatedMessage = await Message.findById(data.messageId)
         .populate("sender", "username profileImage")
         .populate("receiver", "username profileImage")
         .populate("reactions.user", "username profileImage");
@@ -379,38 +400,35 @@ socket.on(
         return;
       }
 
-    const senderId = populatedMessage.sender._id.toString();
-const receiverId = populatedMessage.receiver._id.toString();
+      const senderId = populatedMessage.sender._id.toString();
+      const receiverId = populatedMessage.receiver._id.toString();
 
-const senderSocketId = onlineUsers.get(senderId);
-const receiverSocketId = onlineUsers.get(receiverId);
+      const senderSocketId = onlineUsers.get(senderId);
+      const receiverSocketId = onlineUsers.get(receiverId);
 
- // send to sender
-if (senderSocketId) {
-  io.to(senderSocketId).emit(
-    "reaction_updated",
-    populatedMessage
-  );
-}
+      // Send to sender
+      if (senderSocketId) {
+        io.to(senderSocketId).emit(
+          "reaction_updated",
+          populatedMessage
+        );
+      }
 
-// send to receiver
-if (receiverSocketId) {
-  io.to(receiverSocketId).emit(
-    "reaction_updated",
-    populatedMessage
-  );
-}
-
-      // Optional: acknowledge to the user who reacted
-   socket.emit(
-  "reaction_updated",
-  populatedMessage
-);
+      // Send to receiver
+      if (
+        receiverSocketId &&
+        receiverSocketId !== senderSocketId
+      ) {
+        io.to(receiverSocketId).emit(
+          "reaction_updated",
+          populatedMessage
+        );
+      }
     } catch (error) {
-      console.error("Error occurred while adding reaction:", error);
+      console.error("Reaction Error:", error);
 
       socket.emit("reaction-error", {
-        message: "Failed to add reaction. Please try again.",
+        message: "Failed to add reaction.",
       });
     }
   }

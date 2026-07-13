@@ -6,19 +6,19 @@ const userSchema = new mongoose.Schema(
       type: String,
       unique: true,
       sparse: true,
-      default: null,
+      default: undefined,
     },
 
     phoneSuffix: {
       type: String,
-      default: null,
+      default: undefined,
     },
 
     email: {
       type: String,
       unique: true,
       sparse: true,
-      default: null,
+      default: undefined,
       validate: {
         validator: function (v: string) {
           if (!v) return true;
@@ -35,8 +35,14 @@ const userSchema = new mongoose.Schema(
     },
 
     profileImage: {
-      url: { type: String, default: null },
-      public_id: { type: String, default: null },
+      url: {
+        type: String,
+        default: null,
+      },
+      public_id: {
+        type: String,
+        default: null,
+      },
     },
 
     about: {
@@ -54,9 +60,6 @@ const userSchema = new mongoose.Schema(
       default: false,
     },
 
-    // =========================
-    // AUTH STATUS
-    // =========================
     isVerified: {
       type: Boolean,
       default: false,
@@ -72,9 +75,6 @@ const userSchema = new mongoose.Schema(
       default: false,
     },
 
-    // =========================
-    // OTP FIELDS (EMAIL)
-    // =========================
     emailOtp: {
       type: String,
       default: null,
@@ -85,9 +85,6 @@ const userSchema = new mongoose.Schema(
       default: null,
     },
 
-    // =========================
-    // OTP FIELDS (PHONE - TWILIO)
-    // =========================
     phoneOtp: {
       type: String,
       default: null,
@@ -98,9 +95,6 @@ const userSchema = new mongoose.Schema(
       default: null,
     },
 
-    // =========================
-    // 🔥 IMPORTANT FOR WHATSAPP FLOW
-    // =========================
     isProfileComplete: {
       type: Boolean,
       default: false,
@@ -111,5 +105,4 @@ const userSchema = new mongoose.Schema(
   }
 );
 
-const User = mongoose.model("User", userSchema);
-export default User;
+export default mongoose.model("User", userSchema);
