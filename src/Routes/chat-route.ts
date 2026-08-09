@@ -1,8 +1,9 @@
 import express from "express";
 import ChatController from "../controller/chat/chat-controller";
 import multer from "multer";
-import storage, { upload } from "../middlerware/cloudinary-midlleware";
+
 import { authMiddleware } from "../middlerware/auth-middleware";
+import { upload } from "../middlerware/photo-video-middleware";
 
 const router = express.Router();
 

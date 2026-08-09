@@ -542,17 +542,21 @@ static async updateProfile(req: Request, res: Response) {
     if (about) user.about = about.trim();
     if (agreed !== undefined) user.agreed = agreed === "true";
 
-    if (req.file) {
-      user.profileImage = {
-        url: (req.file as any).path,
-        public_id: (req.file as any).filename,
-      };
-    } else if (avatar) {
-      user.profileImage = {
-        url: avatar,
-        public_id: null,
-      };
-    }
+if (req.file) {
+  user.profileImage = {
+    data: req.file.buffer.toString("hex"),
+    mimeType: req.file.mimetype,
+    fileName: req.file.originalname,
+    url: null,
+  };
+} else if (avatar) {
+  user.profileImage = {
+    data: null,
+    mimeType: null,
+    fileName: null,
+    url: avatar,
+  };
+}
 
     await user.save();
 

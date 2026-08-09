@@ -4,7 +4,7 @@ import multer from "multer";
 import storage from "../middlerware/cloudinary-midlleware";
 import { authMiddleware } from "../middlerware/auth-middleware";
 import { Request, Response } from "express";
-import {upload} from "../middlerware/cloudinary-midlleware"
+import {upload} from "../middlerware/photo-video-middleware"
 
 
 const router: Router = express.Router();

@@ -16,39 +16,55 @@ class StatusController {
         });
       }
 
-      let mediaUrl = null;
-      let finalContentType = contentType || "text";
+   let fileData: string | null = null;
+let fileName: string | null = null;
+let mimeType: string | null = null;
 
-      if (file) {
-        mediaUrl = file.path;
+let finalContentType = contentType || "text";
 
-        if (file.mimetype.startsWith("image/")) {
-          finalContentType = "image";
-        } else if (file.mimetype.startsWith("video/")) {
-          finalContentType = "video";
-        } else {
-          return res.status(400).json({
-            error: "Unsupported file type",
-          });
-        }
-      } else if (contentType === "text") {
-        finalContentType = "text";
-      } else {
-        return res.status(400).json({
-          error: "Content is required for text status",
-        });
-      }
+if (file) {
+  // Convert uploaded image/video to HEX
+  fileData = file.buffer.toString("hex");
 
-      const expireAt = new Date(
-        Date.now() + 24 * 60 * 60 * 1000
-      );
+  fileName = file.originalname;
+  mimeType = file.mimetype;
 
-      const status = await Status.create({
-        user: userId,
-        content: mediaUrl || content,
-        contentType: finalContentType,
-        expireAt,
-      });
+  if (file.mimetype.startsWith("image/")) {
+    finalContentType = "image";
+  } else if (file.mimetype.startsWith("video/")) {
+    finalContentType = "video";
+  } else {
+    return res.status(400).json({
+      error: "Unsupported file type",
+    });
+  }
+} else if (content?.trim()) {
+  finalContentType = "text";
+} else {
+  return res.status(400).json({
+    error: "Content is required for text status",
+  });
+}
+
+const expireAt = new Date(
+  Date.now() + 24 * 60 * 60 * 1000
+);
+
+const status = await Status.create({
+  user: userId,
+
+  // Only text goes here
+  content: content || "",
+
+  // Image/video HEX data
+  fileData,
+  fileName,
+  mimeType,
+
+  contentType: finalContentType,
+
+  expireAt,
+});
 
       const populatedStatus = await Status.findById(status._id).populate("user", "username profileImage").populate("viewers", "username profileImage");
       res.status(201).json({

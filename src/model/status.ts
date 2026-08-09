@@ -8,9 +8,28 @@ const statusSchema = new mongoose.Schema(
       required: true,
     },
 
+    // Text status content
     content: {
       type: String,
-      required: true,
+      default: "",
+    },
+
+    // HEX data for image/video
+    fileData: {
+      type: String,
+      default: null,
+    },
+
+    // Original file name
+    fileName: {
+      type: String,
+      default: null,
+    },
+
+    // image/png, image/jpeg, video/mp4, etc.
+    mimeType: {
+      type: String,
+      default: null,
     },
 
     contentType: {
