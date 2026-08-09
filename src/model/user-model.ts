@@ -34,16 +34,24 @@ const userSchema = new mongoose.Schema(
       trim: true,
     },
 
-    profileImage: {
-      url: {
-        type: String,
-        default: null,
-      },
-      public_id: {
-        type: String,
-        default: null,
-      },
-    },
+  profileImage: {
+  data: {
+    type: String,
+    default: null,
+  },
+  mimeType: {
+    type: String,
+    default: null,
+  },
+  fileName: {
+    type: String,
+    default: null,
+  },
+  url: {
+    type: String,
+    default: null,
+  },
+},
 
     about: {
       type: String,

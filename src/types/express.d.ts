@@ -1,5 +1,11 @@
 import mongoose from "mongoose";
-import { Server } from "socket.io";
+import { Server, Socket } from "socket.io";
+
+declare module "socket.io" {
+  interface Socket {
+    userId?: string;
+  }
+}
 
 export interface IJwtPayload {
   _id: mongoose.Types.ObjectId;

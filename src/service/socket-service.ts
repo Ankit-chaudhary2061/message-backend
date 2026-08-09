@@ -1,6 +1,7 @@
 import { Server } from "socket.io";
 import User from "../model/user-model";
 import Message from "../model/message-model";
+import handleVideoCallEvent from "./video-call-services";
 
 interface ExtendedSocketServer extends Server {
     socketUserMap: Map<string, string>;
@@ -24,22 +25,65 @@ const onlineUsers = new Map<string, string>();
         console.log("a user connected: " + socket.id);
         let userId: string | null = null;
 
-        socket.on("user-connected", async (connectingUserId: string) => {
-           try{
-            userId = connectingUserId;
-            // map userId -> socketId for easy lookup
-            onlineUsers.set(userId, socket.id);
-            socket.join(userId);
+socket.on("user-connected", async (connectingUserId: string) => {
+  try {
+    console.log("\n==============================");
+    console.log("🔥 USER CONNECTED EVENT");
+    console.log("==============================");
+
+    console.log("User ID:", connectingUserId);
+    console.log("Socket ID:", socket.id);
+
+    userId = connectingUserId;
+    socket.userId = userId;
+
+    // Store online user
+    onlineUsers.set(userId, socket.id);
+
+    console.log("\n📌 Current Online Users:");
+    console.table(
+      [...onlineUsers.entries()].map(([userId, socketId]) => ({
+        userId,
+        socketId,
+      }))
+    );
+
+    socket.join(userId);
+
+    await User.findByIdAndUpdate(userId, {
+      isOnline: true,
+      lastSeen: new Date(),
+    });
+
+    io.emit("user-status", {
+      userId,
+      isOnline: true,
+    });
+
+    console.log("✅ User registered successfully.");
+    console.log("==============================\n");
+  } catch (error) {
+    console.error("❌ Error handling user-connected:", error);
+  }
+});
+
+        // socket.on("user-connected", async (connectingUserId: string) => {
+        //    try{
+        //     userId = connectingUserId;
+        //     socket.userId = userId;
+        //     // map userId -> socketId for easy lookup
+        //     onlineUsers.set(userId, socket.id);
+        //     socket.join(userId);
 
 
-            await User.findByIdAndUpdate(userId, { isOnline: true, lastSeen: new Date() });
+        //     await User.findByIdAndUpdate(userId, { isOnline: true, lastSeen: new Date() });
 
-            io.emit("user-status", { userId, isOnline: true });
+        //     io.emit("user-status", { userId, isOnline: true });
 
-           } catch (error) {
-            console.error("Error occurred while handling user connection:", error);
-           }
-        });
+        //    } catch (error) {
+        //     console.error("Error occurred while handling user connection:", error);
+        //    }
+        // });
        socket.on(
     "get_user_status",
     async (
@@ -433,6 +477,8 @@ socket.on(
     }
   }
 );
+
+handleVideoCallEvent(socket,io,onlineUsers)
 const handleDisconnect = async (socket: any, userId: string | null) => {
     try {
         if (!userId) return;
